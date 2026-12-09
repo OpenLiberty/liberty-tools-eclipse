@@ -8,6 +8,11 @@ pipeline {
         gradle 'gradle-9.7.1'
     }
     
+    environment {
+        LT_ARTIFACTORY_USERNAME = credentials('wasdev.artifactory.username')
+        LT_ARTIFACTORY_PASSWORD = credentials('wasdev.artifactory.password')
+    }
+    
     stages {
         stage('Clone') {
             steps {
@@ -45,11 +50,13 @@ pipeline {
                         try {
                             wrap([$class: 'Xvfb', installationName: 'gui-test', autoDisplayName: true, debug: true, parallelBuild: true, screen: '1680x1050x24']) {
                                 sh "metacity --sm-disable --replace &"
-                                sh '''
-                                   MVNPATH="$(dirname $(which mvn))/.."
-                                   GRADLEPATH="$(dirname $(which gradle))/.."
-                                   mvn clean verify -DmvnPath=$MVNPATH -DgradlePath=$GRADLEPATH -Dtycho.disableP2Mirrors=true -Declipse.target=3Q2026 -Dosgi.debug=./tests/resources/ci/debug.opts -DtestAppImportWait=120000 -Dtycho.showEclipseLog -e
-                                '''
+                                configFileProvider([configFile(fileId: 'liberty.tools.artifactory.settings.xml', variable: 'LT_ARTIFACTORY_SETTINGS_FILE')]) {
+                                    sh '''
+                                       MVNPATH="$(dirname $(which mvn))/.."
+                                       GRADLEPATH="$(dirname $(which gradle))/.."
+                                       mvn clean verify -s "$LT_ARTIFACTORY_SETTINGS_FILE" -DmvnPath=$MVNPATH -DgradlePath=$GRADLEPATH -Dtycho.disableP2Mirrors=true -Declipse.target=3Q2026 -Dosgi.debug=./tests/resources/ci/debug.opts -DtestAppImportWait=120000 -Dtycho.showEclipseLog -e
+                                    '''
+                                }
                             }
                         } finally {
                             junit testResults: 'tests/target/surefire-reports/TEST-*.xml', allowEmptyResults: true
