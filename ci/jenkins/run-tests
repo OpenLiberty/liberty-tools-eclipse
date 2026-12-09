@@ -52,6 +52,8 @@ pipeline {
                                 '''
                             }
                         } finally {
+                            junit testResults: 'tests/target/surefire-reports/TEST-*.xml', allowEmptyResults: true
+                            
                             sh "cd tests/target/surefire-reports && zip -r 3Q2026-test-reports.zip ."
                             
                             archiveArtifacts artifacts: 'tests/target/surefire-reports/3Q2026-test-reports.zip', fingerprint: true
