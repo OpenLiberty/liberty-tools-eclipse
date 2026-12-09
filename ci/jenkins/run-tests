@@ -1,5 +1,5 @@
 pipeline {
-    agent { label 'kube_pod_8Gi-agent_taas_image' }
+    agent { label 'u24_16Gi_image' }
     
     tools {
         jdk 'jdk-semeru-21.0.3'
