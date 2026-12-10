@@ -65,6 +65,9 @@ pipeline {
                             
                             archiveArtifacts artifacts: 'tests/target/surefire-reports/3Q2026-test-reports.zip', fingerprint: true
                             archiveArtifacts artifacts: 'tests/target/work/data/.metadata/.log', fingerprint: true
+                            
+                            // JVM crash diagnostics (OpenJ9 writes these to the tests dir). May not exist, so allow empty.
+                            archiveArtifacts artifacts: 'tests/javacore*.txt, tests/Snap*.trc, tests/jitdump*.dmp', allowEmptyArchive: true, fingerprint: true
                         }
                     }
                 }
