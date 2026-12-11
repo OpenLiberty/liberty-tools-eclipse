@@ -6,6 +6,11 @@ pipeline {
         maven 'maven-3.9.6'
     }
 
+    environment {
+        LT_ARTIFACTORY_USERNAME = credentials('wasdev.artifactory.username')
+        LT_ARTIFACTORY_PASSWORD = credentials('wasdev.artifactory.password')
+    }
+
     stages {
         stage('Install lftp') {
             steps {
@@ -26,7 +31,9 @@ pipeline {
         stage('Build') {
             steps {
                 dir('liberty-tools-eclipse') {
-                    sh "mvn clean install -DskipTests"
+                    configFileProvider([configFile(fileId: 'liberty.tools.artifactory.settings.xml', variable: 'LT_ARTIFACTORY_SETTINGS_FILE')]) {
+                        sh 'mvn clean install -s "$LT_ARTIFACTORY_SETTINGS_FILE" -DskipTests'
+                    }
                 }
             }
         }
@@ -122,7 +129,9 @@ pipeline {
                 
                 dir('liberty-tools-eclipse') {
                     // Run Tycho plugin to recreate artifacts conten
-                    sh "mvn -pl releng tycho-p2-repository:fix-artifacts-metadata -Drepository.home=io.openliberty.tools.update"
+                    configFileProvider([configFile(fileId: 'liberty.tools.artifactory.settings.xml', variable: 'LT_ARTIFACTORY_SETTINGS_FILE')]) {
+                        sh 'mvn -s "$LT_ARTIFACTORY_SETTINGS_FILE" -pl releng tycho-p2-repository:fix-artifacts-metadata -Drepository.home=io.openliberty.tools.update'
+                    }
                 }
             }
         }

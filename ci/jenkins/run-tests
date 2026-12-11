@@ -1,11 +1,16 @@
 pipeline {
-    agent any
+    agent { label 'u24_16Gi_image' }
     
     tools {
         jdk 'jdk-semeru-21.0.3'
         xvfb 'gui-test'
         maven 'maven-3.9.16'
         gradle 'gradle-9.7.1'
+    }
+    
+    environment {
+        LT_ARTIFACTORY_USERNAME = credentials('wasdev.artifactory.username')
+        LT_ARTIFACTORY_PASSWORD = credentials('wasdev.artifactory.password')
     }
     
     stages {
@@ -45,17 +50,24 @@ pipeline {
                         try {
                             wrap([$class: 'Xvfb', installationName: 'gui-test', autoDisplayName: true, debug: true, parallelBuild: true, screen: '1680x1050x24']) {
                                 sh "metacity --sm-disable --replace &"
-                                sh '''
-                                   MVNPATH="$(dirname $(which mvn))/.."
-                                   GRADLEPATH="$(dirname $(which gradle))/.."
-                                   mvn clean verify -DmvnPath=$MVNPATH -DgradlePath=$GRADLEPATH -Dtycho.disableP2Mirrors=true -Declipse.target=3Q2026 -Dosgi.debug=./tests/resources/ci/debug.opts -DtestAppImportWait=120000 -Dtycho.showEclipseLog -e -X
-                                '''
+                                configFileProvider([configFile(fileId: 'liberty.tools.artifactory.settings.xml', variable: 'LT_ARTIFACTORY_SETTINGS_FILE')]) {
+                                    sh '''
+                                       MVNPATH="$(dirname $(which mvn))/.."
+                                       GRADLEPATH="$(dirname $(which gradle))/.."
+                                       mvn clean verify -s "$LT_ARTIFACTORY_SETTINGS_FILE" -DmvnPath=$MVNPATH -DgradlePath=$GRADLEPATH -Dtycho.disableP2Mirrors=true -Declipse.target=3Q2026 -Dosgi.debug=./tests/resources/ci/debug.opts -DtestAppImportWait=120000 -Dtycho.showEclipseLog -e
+                                    '''
+                                }
                             }
                         } finally {
+                            junit testResults: 'tests/target/surefire-reports/TEST-*.xml', allowEmptyResults: true
+                            
                             sh "cd tests/target/surefire-reports && zip -r 3Q2026-test-reports.zip ."
                             
                             archiveArtifacts artifacts: 'tests/target/surefire-reports/3Q2026-test-reports.zip', fingerprint: true
                             archiveArtifacts artifacts: 'tests/target/work/data/.metadata/.log', fingerprint: true
+                            
+                            // JVM crash diagnostics (OpenJ9 writes these to the tests dir). May not exist, so allow empty.
+                            archiveArtifacts artifacts: 'tests/javacore*.txt, tests/Snap*.trc, tests/jitdump*.dmp', allowEmptyArchive: true, fingerprint: true
                         }
                     }
                 }
