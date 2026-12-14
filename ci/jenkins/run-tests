@@ -2,7 +2,7 @@ pipeline {
     agent { label 'u24_16Gi_image' }
     
     tools {
-        jdk 'jdk-semeru-21.0.3'
+        jdk 'jdk-semeru-21.0.13'
         xvfb 'gui-test'
         maven 'maven-3.9.16'
         gradle 'gradle-9.7.1'
