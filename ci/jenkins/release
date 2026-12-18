@@ -11,6 +11,7 @@ pipeline {
         LT_ARTIFACTORY_PASSWORD = credentials('wasdev.artifactory.password')
     }
 
+    // No explicit clone stage: declarative pipelines run 'checkout scm' automatically into the workspace root.
     stages {
         stage('Install lftp') {
             steps {
@@ -18,29 +19,17 @@ pipeline {
             }
         }
         
-        stage('Clone') {
-            steps {
-                dir('liberty-tools-eclipse') {
-                    // Clone git repo
-                    git branch: 'main',
-                        url: 'https://github.com/OpenLiberty/liberty-tools-eclipse.git'
-                }
-            }
-        }
-        
         stage('Build') {
             steps {
-                dir('liberty-tools-eclipse') {
-                    configFileProvider([configFile(fileId: 'liberty.tools.artifactory.settings.xml', variable: 'LT_ARTIFACTORY_SETTINGS_FILE')]) {
-                        sh 'mvn clean install -s "$LT_ARTIFACTORY_SETTINGS_FILE" -DskipTests'
-                    }
+                configFileProvider([configFile(fileId: 'liberty.tools.artifactory.settings.xml', variable: 'LT_ARTIFACTORY_SETTINGS_FILE')]) {
+                    sh 'mvn clean install -s "$LT_ARTIFACTORY_SETTINGS_FILE" -DskipTests'
                 }
             }
         }
         
         stage('Sign') {
             steps {
-                dir('liberty-tools-eclipse/releng/io.openliberty.tools.update/target/repository') {
+                dir('releng/io.openliberty.tools.update/target/repository') {
                     // Get jar file names
                     script {
                         FEATURE_JAR = sh (
@@ -127,11 +116,9 @@ pipeline {
                     }  
                 }
                 
-                dir('liberty-tools-eclipse') {
-                    // Run Tycho plugin to recreate artifacts conten
-                    configFileProvider([configFile(fileId: 'liberty.tools.artifactory.settings.xml', variable: 'LT_ARTIFACTORY_SETTINGS_FILE')]) {
-                        sh 'mvn -s "$LT_ARTIFACTORY_SETTINGS_FILE" -pl releng tycho-p2-repository:fix-artifacts-metadata -Drepository.home=io.openliberty.tools.update'
-                    }
+                // Run Tycho plugin to recreate artifacts conten
+                configFileProvider([configFile(fileId: 'liberty.tools.artifactory.settings.xml', variable: 'LT_ARTIFACTORY_SETTINGS_FILE')]) {
+                    sh 'mvn -s "$LT_ARTIFACTORY_SETTINGS_FILE" -pl releng tycho-p2-repository:fix-artifacts-metadata -Drepository.home=io.openliberty.tools.update'
                 }
             }
         }
@@ -160,7 +147,7 @@ pipeline {
                 
         stage('Export') {
             steps {
-                dir('liberty-tools-eclipse/releng/io.openliberty.tools.update/target') {
+                dir('releng/io.openliberty.tools.update/target') {
                     
                     // Zip repository directory
                     sh "cd repository && zip -r repository.zip * && mv repository.zip .."
