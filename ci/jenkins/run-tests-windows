@@ -1,0 +1,73 @@
+pipeline {
+    agent { label 'LTE-windows-agent' }
+    
+    // No xvfb: the Windows agent must run in an interactive, unlocked desktop session (not as a service) so SWTBot has a real display.
+    tools {
+        jdk 'jdk-semeru-21.0.13'
+        maven 'maven-3.9.16'
+        gradle 'gradle-9.7.1'
+    }
+    
+    environment {
+        LT_ARTIFACTORY_USERNAME = credentials('wasdev.artifactory.username')
+        LT_ARTIFACTORY_PASSWORD = credentials('wasdev.artifactory.password')
+    }
+    
+    // No explicit clone stage: declarative pipelines run 'checkout scm' automatically into the workspace root.
+    // Multibranch job: this checks out the PR merged with the target branch.
+    stages {
+        // TEMPORARY: remove once the JDK setup on this agent is confirmed working.
+        stage('Diagnose JDK') {
+            steps {
+                script {
+                    def jdkHome = tool 'jdk-semeru-21.0.13'
+                    echo "tool 'jdk-semeru-21.0.13' resolved to: ${jdkHome}"
+                }
+                bat '''
+                    @echo off
+                    echo JAVA_HOME=%JAVA_HOME%
+                    if exist "%JAVA_HOME%\\bin\\java.exe" (echo java.exe FOUND in JAVA_HOME) else (echo java.exe NOT FOUND in JAVA_HOME)
+                    echo --- JDK tool root ---
+                    dir "C:\\jenkins-agent-lte\\tools\\hudson.model.JDK"
+                    echo --- where java ---
+                    where java
+                    echo --- where mvn ---
+                    where mvn
+                    echo --- mvn -version ---
+                    call mvn -version
+                    exit /b 0
+                '''
+            }
+        }
+        
+        stage('Test on Eclipse 3Q2026 (Windows)') {
+            steps {
+                script {
+                    // The tests append bin/mvn.cmd and bin/gradle.bat to these installation home dirs.
+                    def mvnHome = tool 'maven-3.9.16'
+                    def gradleHome = tool 'gradle-9.7.1'
+                    
+                    try {
+                        configFileProvider([configFile(fileId: 'liberty.tools.artifactory.settings.xml', variable: 'LT_ARTIFACTORY_SETTINGS_FILE')]) {
+                            bat """
+                                mvn clean verify -s "%LT_ARTIFACTORY_SETTINGS_FILE%" -DmvnPath="${mvnHome}" -DgradlePath="${gradleHome}" -Dtycho.disableP2Mirrors=true -Declipse.target=3Q2026 -Dosgi.debug=./tests/resources/ci/debug.opts -DtestAppImportWait=120000 -Dtycho.showEclipseLog -e
+                            """
+                        }
+                    } finally {
+                        junit testResults: 'tests/target/surefire-reports/TEST-*.xml', allowEmptyResults: true
+                        
+                        if (fileExists('tests/target/surefire-reports')) {
+                            powershell "Compress-Archive -Path 'tests\\target\\surefire-reports\\*' -DestinationPath 'tests\\target\\surefire-reports\\3Q2026-test-reports-windows.zip' -Force"
+                        }
+                        
+                        archiveArtifacts artifacts: 'tests/target/surefire-reports/3Q2026-test-reports-windows.zip', allowEmptyArchive: true, fingerprint: true
+                        archiveArtifacts artifacts: 'tests/target/work/data/.metadata/.log', allowEmptyArchive: true, fingerprint: true
+                        
+                        // JVM crash diagnostics (OpenJ9 writes these to the tests dir). May not exist, so allow empty.
+                        archiveArtifacts artifacts: 'tests/javacore*.txt, tests/Snap*.trc, tests/jitdump*.dmp', allowEmptyArchive: true, fingerprint: true
+                    }
+                }
+            }
+        }
+    }
+}
